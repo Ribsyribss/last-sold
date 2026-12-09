@@ -95,3 +95,13 @@ PSYDUCK                                      10
 ILLUSTRATION RARE                        12345678`);
   assert.equal(labelTitle(c), '2026 POKEMON ASC EN-ASCENDED HEROES #226 PSYDUCK ILLUSTRATION RARE · PSA 10');
 });
+
+test('cardFromPsaCert builds the PSA label title', async () => {
+  const { cardFromPsaCert } = await import('../src/parse.js');
+  const c = cardFromPsaCert({
+    CertNumber: '123456789', Year: '2026', Brand: 'POKEMON ASC EN-ASCENDED HEROES', CardNumber: '226',
+    Subject: 'PSYDUCK', Variety: 'ILLUSTRATION RARE', CardGrade: 'GEM MT 10', GradeDescription: 'GEM MT 10',
+  });
+  assert.equal(labelTitle(c), '2026 POKEMON ASC EN-ASCENDED HEROES #226 PSYDUCK ILLUSTRATION RARE · PSA 10');
+  assert.equal(buildQuery(c), 'Pokemon PSYDUCK 226 PSA 10');
+});

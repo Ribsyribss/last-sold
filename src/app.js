@@ -1,4 +1,4 @@
-import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle } from './parse.js';
+import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle, cardFromPsaCert } from './parse.js';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ['name', 'number', 'set', 'year', 'grader', 'grade', 'variant', 'cert', 'language'];
@@ -84,7 +84,9 @@ async function scan(file) {
     });
     current.raw = data.text;
     setStatus('');
-    showCard(parseLabel(data.text));
+    const card = parseLabel(data.text);
+    showCard(card);
+    if (card.cert && (!card.grader || card.grader === 'PSA')) lookupCert(card.cert);
   } catch (err) {
     console.error(err);
     setStatus('Could not read the photo. You can type the card details below.');
@@ -93,7 +95,62 @@ async function scan(file) {
   }
 }
 
+// ---------- PSA cert lookup (exact card name from PSA) ----------
+
+const PSA_TOKEN_KEY = 'lastSold.psaToken';
+const PSA_CACHE_KEY = 'lastSold.psaCache';
+
+function certNote(text) {
+  $('certNote').hidden = !text;
+  $('certNote').innerHTML = text || '';
+}
+
+async function lookupCert(cert) {
+  cert = String(cert || '').replace(/\D/g, '');
+  if (!cert) return;
+  const cache = JSON.parse(localStorage.getItem(PSA_CACHE_KEY) || '{}');
+  let psa = cache[cert];
+  if (!psa) {
+    const token = localStorage.getItem(PSA_TOKEN_KEY);
+    if (!token) {
+      certNote('For the exact card name, add your free PSA token in <a href="#" id="openSettings">Settings</a>.');
+      $('openSettings').onclick = (e) => { e.preventDefault(); $('settingsBtn').click(); };
+      return;
+    }
+    certNote(`Looking up PSA cert ${cert}…`);
+    try {
+      const res = await fetch(`https://api.psacard.com/publicapi/cert/GetByCertNumber/${cert}`, {
+        headers: { Authorization: `bearer ${token}` },
+      });
+      if (res.status === 401 || res.status === 403) throw new Error('PSA rejected the token. Copy a fresh one into Settings');
+      if (res.status === 429) throw new Error("PSA's free daily lookup limit is used up. It resets tomorrow");
+      if (!res.ok) throw new Error(`PSA answered ${res.status}`);
+      const json = await res.json();
+      psa = json.PSACert;
+      if (!psa) throw new Error(`PSA has no record for cert ${cert}`);
+      cache[cert] = psa;
+      localStorage.setItem(PSA_CACHE_KEY, JSON.stringify(cache));
+    } catch (err) {
+      console.warn(err);
+      const why = err instanceof TypeError ? 'PSA blocked the lookup from this browser' : err.message;
+      certNote(`Cert lookup didn't work: ${why}. Tap Verify cert to see the card on PSA's site.`);
+      return;
+    }
+  }
+  const card = cardFromPsaCert(psa);
+  if ($('confirm').hidden || readCard().cert.replace(/\D/g, '') !== cert) return; // user moved on
+  certNote('✓ Card name from PSA cert record');
+  fillCard(card);
+}
+
 // ---------- confirm screen ----------
+
+function fillCard(card) {
+  for (const f of FIELDS) $(`f-${f}`).value = card[f] || '';
+  queryEdited = false;
+  refreshLinks();
+  autoEstimate(card);
+}
 
 function readCard() {
   const card = {};
@@ -104,6 +161,7 @@ function readCard() {
 function showCard(card, query) {
   for (const f of FIELDS) $(`f-${f}`).value = card[f] || '';
   $('rawText').textContent = current.raw || '(nothing read)';
+  certNote('');
   queryEdited = Boolean(query);
   $('f-query').value = query || buildQuery(card);
   $('prices').value = '';
@@ -333,6 +391,11 @@ for (const f of FIELDS) $(`f-${f}`).addEventListener('input', () => {
   clearTimeout(estTimer);
   estTimer = setTimeout(() => autoEstimate(readCard()), 900);
 });
+let certTimer;
+$('f-cert').addEventListener('input', () => {
+  clearTimeout(certTimer);
+  certTimer = setTimeout(() => lookupCert($('f-cert').value), 900);
+});
 $('f-query').addEventListener('input', () => {
   queryEdited = true;
   refreshLinks();
@@ -351,13 +414,20 @@ $('newBtn').addEventListener('click', reset);
 
 $('settingsBtn').addEventListener('click', () => {
   $('pptKey').value = localStorage.getItem(KEY_KEY) || '';
+  $('psaToken').value = localStorage.getItem(PSA_TOKEN_KEY) || '';
   $('settings').showModal();
 });
 $('settingsSave').addEventListener('click', () => {
   const v = $('pptKey').value.trim();
   if (v) localStorage.setItem(KEY_KEY, v);
   else localStorage.removeItem(KEY_KEY);
-  if (!$('confirm').hidden) autoEstimate(readCard());
+  const t = $('psaToken').value.trim().replace(/^bearer\s+/i, '');
+  if (t) localStorage.setItem(PSA_TOKEN_KEY, t);
+  else localStorage.removeItem(PSA_TOKEN_KEY);
+  if (!$('confirm').hidden) {
+    autoEstimate(readCard());
+    if (readCard().cert) lookupCert(readCard().cert);
+  }
 });
 
 renderHistory();

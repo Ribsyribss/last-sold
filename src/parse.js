@@ -155,6 +155,28 @@ export function parseLabel(rawText) {
   };
 }
 
+// Turns PSA's cert record (the PSACert object from the PSA Public API) into card fields.
+// PSA's Brand already holds "POKEMON <SET>", e.g. "POKEMON ASC EN-ASCENDED HEROES".
+export function cardFromPsaCert(psa) {
+  if (!psa) return null;
+  const brand = String(psa.Brand || '').trim();
+  const japanese = /JAPANESE/i.test(brand);
+  const set = brand.replace(/^POK[EÉ]MON\s*/i, '').replace(/^JAPANESE\s*/i, '').trim();
+  const gradeText = String(psa.CardGrade || psa.GradeDescription || '').toUpperCase();
+  const g = gradeText.match(/(10|[1-9](?:\.5)?)\s*$/) || gradeText.match(/\b(10|[1-9](?:\.5)?)\b/);
+  return {
+    grader: 'PSA',
+    grade: g ? g[1] : (/AUTHENTIC/.test(gradeText) ? 'Authentic' : ''),
+    cert: String(psa.CertNumber || ''),
+    year: String(psa.Year || '').trim(),
+    set: set.toUpperCase(),
+    name: String(psa.Subject || '').trim().toUpperCase(),
+    number: String(psa.CardNumber || '').trim(),
+    variant: String(psa.Variety || '').trim().toUpperCase(),
+    language: japanese ? 'Japanese' : '',
+  };
+}
+
 // Full card title the way PSA prints it, e.g.
 // "2026 POKEMON ASC EN-ASCENDED HEROES #226 PSYDUCK ILLUSTRATION RARE", then the slab grade.
 export function labelTitle(card) {

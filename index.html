@@ -36,6 +36,7 @@
     <!-- Step 2: confirm fields -->
     <section id="confirm" class="card" hidden>
       <p class="scanned">Card scanned: <b id="scannedText"></b></p>
+      <p id="certNote" class="hint" hidden></p>
       <div class="actions">
         <a id="ebayBtn" class="btn primary" target="_blank" rel="noopener">See eBay sold listings</a>
         <a id="certBtn" class="btn" target="_blank" rel="noopener" hidden>Verify cert</a>
@@ -97,7 +98,9 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Settings</h2>
-      <p class="hint">Optional. A free <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> key adds an automatic estimate based on recent eBay graded sales (free plan: about 50 lookups a day). The key is saved only on this device.</p>
+      <p class="hint"><b>PSA cert lookup (recommended, free).</b> Gets the exact card name from PSA using the cert number. Sign in at <a href="https://www.psacard.com/publicapi" target="_blank" rel="noopener">psacard.com/publicapi</a>, copy your access token, and paste it here.</p>
+      <label>PSA access token<input id="psaToken" autocomplete="off" /></label>
+      <p class="hint" style="margin-top:14px">Optional. A free <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> key adds an automatic estimate based on recent eBay graded sales (free plan: about 50 lookups a day). The key is saved only on this device.</p>
       <label>PokemonPriceTracker API key<input id="pptKey" autocomplete="off" /></label>
       <div class="actions">
         <button class="btn primary" value="save" id="settingsSave">Save</button>
