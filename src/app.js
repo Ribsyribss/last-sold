@@ -110,13 +110,21 @@ function showCard(card, query) {
   $('manualEstimate').hidden = true;
   $('apiEstimate').hidden = true;
   $('confirm').hidden = false;
+  $('fixBox').open = !card.name;
   refreshLinks();
   $('confirm').scrollIntoView({ behavior: 'smooth', block: 'start' });
   autoEstimate(card);
 }
 
+export function scannedLine(card) {
+  const name = [card.name || 'Unknown card', card.number && `#${card.number.split('/')[0]}`].filter(Boolean).join(' ');
+  const slab = [card.grader, card.grade].filter(Boolean).join(' ');
+  return [name, slab].filter(Boolean).join(' ');
+}
+
 function refreshLinks() {
   const card = readCard();
+  $('scannedText').textContent = scannedLine(card);
   if (!queryEdited) $('f-query').value = buildQuery(card);
   $('ebayBtn').href = ebaySoldUrl($('f-query').value);
   const cu = certUrl(card.grader, card.cert);

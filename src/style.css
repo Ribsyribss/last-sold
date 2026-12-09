@@ -77,3 +77,6 @@ dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .actions .btn:not(.primary) { flex: 1 1 0; }
 .steps { padding-left: 20px; }
 #prices { margin-top: 8px; }
+.scanned { font-size: 18px; margin: 0 0 4px; }
+.scanned b { color: var(--accent); }
+#fixBox .grid { margin-top: 8px; }

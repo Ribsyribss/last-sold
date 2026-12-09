@@ -35,27 +35,7 @@
 
     <!-- Step 2: confirm fields -->
     <section id="confirm" class="card" hidden>
-      <h2>Check the card</h2>
-      <p class="hint">Fix anything the scanner misread. The eBay search updates as you type.</p>
-      <div class="grid">
-        <label>Card name<input id="f-name" autocomplete="off" /></label>
-        <label>Number<input id="f-number" autocomplete="off" /></label>
-        <label>Set<input id="f-set" autocomplete="off" /></label>
-        <label>Year<input id="f-year" inputmode="numeric" autocomplete="off" /></label>
-        <label>Grader
-          <select id="f-grader">
-            <option value="">?</option><option>PSA</option><option>BGS</option><option>CGC</option><option>SGC</option><option>TAG</option>
-          </select>
-        </label>
-        <label>Grade<input id="f-grade" inputmode="decimal" autocomplete="off" /></label>
-        <label>Variant<input id="f-variant" autocomplete="off" /></label>
-        <label>Cert #<input id="f-cert" inputmode="numeric" autocomplete="off" /></label>
-        <label class="wide">Language
-          <select id="f-language"><option value="">English</option><option>Japanese</option></select>
-        </label>
-        <label class="wide">eBay search<input id="f-query" autocomplete="off" /></label>
-      </div>
-
+      <p class="scanned">Card scanned: <b id="scannedText"></b></p>
       <div class="actions">
         <a id="ebayBtn" class="btn primary" target="_blank" rel="noopener">See eBay sold listings</a>
         <a id="certBtn" class="btn" target="_blank" rel="noopener" hidden>Verify cert</a>
@@ -78,6 +58,28 @@
         <button id="saveBtn" class="btn">Save to history</button>
         <button id="newBtn" class="btn ghost">Scan another</button>
       </div>
+      <details id="fixBox">
+        <summary>Wrong card? Fix it</summary>
+        <div class="grid">
+        <label>Card name<input id="f-name" autocomplete="off" /></label>
+        <label>Number<input id="f-number" autocomplete="off" /></label>
+        <label>Set<input id="f-set" autocomplete="off" /></label>
+        <label>Year<input id="f-year" inputmode="numeric" autocomplete="off" /></label>
+        <label>Grader
+          <select id="f-grader">
+            <option value="">?</option><option>PSA</option><option>BGS</option><option>CGC</option><option>SGC</option><option>TAG</option>
+          </select>
+        </label>
+        <label>Grade<input id="f-grade" inputmode="decimal" autocomplete="off" /></label>
+        <label>Variant<input id="f-variant" autocomplete="off" /></label>
+        <label>Cert #<input id="f-cert" inputmode="numeric" autocomplete="off" /></label>
+        <label class="wide">Language
+          <select id="f-language"><option value="">English</option><option>Japanese</option></select>
+        </label>
+        <label class="wide">eBay search<input id="f-query" autocomplete="off" /></label>
+      </div>
+
+      </details>
       <details>
         <summary>What the scanner read</summary>
         <pre id="rawText"></pre>
