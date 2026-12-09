@@ -1,4 +1,4 @@
-import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle, cardFromPsaCert } from './parse.js';
+import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle, cardFromPsaCert } from './parse.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ['name', 'number', 'set', 'year', 'grader', 'grade', 'variant', 'cert', 'language'];
@@ -412,11 +412,16 @@ $('pasteBtn').addEventListener('click', async () => {
 $('saveBtn').addEventListener('click', saveCurrent);
 $('newBtn').addEventListener('click', reset);
 
-$('settingsBtn').addEventListener('click', () => {
-  $('pptKey').value = localStorage.getItem(KEY_KEY) || '';
-  $('psaToken').value = localStorage.getItem(PSA_TOKEN_KEY) || '';
-  $('settings').showModal();
-});
+function openSettings() {
+  const panel = $('settings');
+  if (!panel.hidden) { panel.hidden = true; return; }
+  if ($('pptKey')) $('pptKey').value = localStorage.getItem(KEY_KEY) || '';
+  if ($('psaToken')) $('psaToken').value = localStorage.getItem(PSA_TOKEN_KEY) || '';
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('settingsBtn').addEventListener('click', openSettings);
+$('settingsClose').addEventListener('click', () => ($('settings').hidden = true));
 $('settingsSave').addEventListener('click', () => {
   const v = $('pptKey').value.trim();
   if (v) localStorage.setItem(KEY_KEY, v);
@@ -424,6 +429,7 @@ $('settingsSave').addEventListener('click', () => {
   const t = $('psaToken').value.trim().replace(/^bearer\s+/i, '');
   if (t) localStorage.setItem(PSA_TOKEN_KEY, t);
   else localStorage.removeItem(PSA_TOKEN_KEY);
+  $('settings').hidden = true;
   if (!$('confirm').hidden) {
     autoEstimate(readCard());
     if (readCard().cert) lookupCert(readCard().cert);

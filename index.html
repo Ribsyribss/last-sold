@@ -10,10 +10,10 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="stylesheet" href="src/style.css" />
+  <link rel="stylesheet" href="src/style.css?v=6" />
   <!-- Free on-device text recognition (no API key, nothing leaves the phone). -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
-  <script type="module" src="src/app.js"></script>
+  <script type="module" src="src/app.js?v=6"></script>
 </head>
 <body>
   <header>
@@ -22,6 +22,18 @@
   </header>
 
   <main>
+    <section id="settings" class="card settings" hidden>
+      <h2>Settings</h2>
+      <p class="hint"><b>PSA cert lookup (recommended, free).</b> Gets the exact card name from PSA using the cert number. Sign in at <a href="https://www.psacard.com/publicapi" target="_blank" rel="noopener">psacard.com/publicapi</a>, copy your access token, and paste it here.</p>
+      <label>PSA access token<input id="psaToken" autocomplete="off" /></label>
+      <p class="hint" style="margin-top:14px">Optional. A free <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> key adds an automatic estimate based on recent eBay graded sales (free plan: about 50 lookups a day). The key is saved only on this device.</p>
+      <label>PokemonPriceTracker API key<input id="pptKey" autocomplete="off" /></label>
+      <div class="actions">
+        <button type="button" class="btn primary" id="settingsSave">Save</button>
+        <button type="button" class="btn ghost" id="settingsClose">Close</button>
+      </div>
+        </section>
+
     <!-- Step 1: photo -->
     <section id="scan" class="card">
       <label class="drop" id="drop">
@@ -95,18 +107,5 @@
     </section>
   </main>
 
-  <dialog id="settings">
-    <form method="dialog">
-      <h2>Settings</h2>
-      <p class="hint"><b>PSA cert lookup (recommended, free).</b> Gets the exact card name from PSA using the cert number. Sign in at <a href="https://www.psacard.com/publicapi" target="_blank" rel="noopener">psacard.com/publicapi</a>, copy your access token, and paste it here.</p>
-      <label>PSA access token<input id="psaToken" autocomplete="off" /></label>
-      <p class="hint" style="margin-top:14px">Optional. A free <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> key adds an automatic estimate based on recent eBay graded sales (free plan: about 50 lookups a day). The key is saved only on this device.</p>
-      <label>PokemonPriceTracker API key<input id="pptKey" autocomplete="off" /></label>
-      <div class="actions">
-        <button class="btn primary" value="save" id="settingsSave">Save</button>
-        <button class="btn ghost" value="cancel">Close</button>
-      </div>
-    </form>
-  </dialog>
 </body>
 </html>
