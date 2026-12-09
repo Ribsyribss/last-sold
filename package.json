@@ -1,0 +1,11 @@
+{
+  "name": "last-sold",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Snap a graded Pokémon slab, read the label on-device, and jump to eBay sold comps.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "npx --yes serve -l 5173 ."
+  }
+}

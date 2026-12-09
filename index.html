@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111418" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Last Sold" />
+  <title>Last Sold</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="src/style.css" />
+  <!-- Free on-device text recognition (no API key, nothing leaves the phone). -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Last Sold</h1>
+    <button id="settingsBtn" class="ghost" aria-label="Settings">Settings</button>
+  </header>
+
+  <main>
+    <!-- Step 1: photo -->
+    <section id="scan" class="card">
+      <label class="drop" id="drop">
+        <input id="file" type="file" accept="image/*" hidden />
+        <img id="preview" alt="" hidden />
+        <span id="dropText">Take a photo or pick a screenshot of a graded slab</span>
+      </label>
+      <label class="check"><input type="checkbox" id="labelOnly" /> Only read the top of the photo (the label)</label>
+      <div id="status" class="status" hidden></div>
+    </section>
+
+    <!-- Step 2: confirm fields -->
+    <section id="confirm" class="card" hidden>
+      <h2>Check the card</h2>
+      <p class="hint">Fix anything the scanner misread. The eBay search updates as you type.</p>
+      <div class="grid">
+        <label>Card name<input id="f-name" autocomplete="off" /></label>
+        <label>Number<input id="f-number" autocomplete="off" /></label>
+        <label>Set<input id="f-set" autocomplete="off" /></label>
+        <label>Year<input id="f-year" inputmode="numeric" autocomplete="off" /></label>
+        <label>Grader
+          <select id="f-grader">
+            <option value="">?</option><option>PSA</option><option>BGS</option><option>CGC</option><option>SGC</option><option>TAG</option>
+          </select>
+        </label>
+        <label>Grade<input id="f-grade" inputmode="decimal" autocomplete="off" /></label>
+        <label>Variant<input id="f-variant" autocomplete="off" /></label>
+        <label>Cert #<input id="f-cert" inputmode="numeric" autocomplete="off" /></label>
+        <label class="wide">Language
+          <select id="f-language"><option value="">English</option><option>Japanese</option></select>
+        </label>
+        <label class="wide">eBay search<input id="f-query" autocomplete="off" /></label>
+      </div>
+
+      <div class="actions">
+        <a id="ebayBtn" class="btn primary" target="_blank" rel="noopener">See eBay sold listings</a>
+        <button id="pointBtn" class="btn">130point (copies search)</button>
+        <a id="certBtn" class="btn" target="_blank" rel="noopener" hidden>Verify cert</a>
+      </div>
+
+      <details id="estimateBox" open>
+        <summary>Price estimate</summary>
+        <div id="apiEstimate" class="estimate" hidden></div>
+        <p class="hint">Paste the sold prices you see on eBay (one per line or separated by spaces) to get a median with outliers removed.</p>
+        <textarea id="prices" rows="3" placeholder="e.g. 120 115.50 132 98"></textarea>
+        <div id="manualEstimate" class="estimate" hidden></div>
+      </details>
+
+      <div class="actions">
+        <button id="saveBtn" class="btn">Save to history</button>
+        <button id="newBtn" class="btn ghost">Scan another</button>
+      </div>
+      <details>
+        <summary>What the scanner read</summary>
+        <pre id="rawText"></pre>
+      </details>
+    </section>
+
+    <!-- History -->
+    <section id="historySec" class="card">
+      <h2>History</h2>
+      <p id="historyEmpty" class="hint">Cards you save show up here. They're stored only on this device.</p>
+      <ul id="history"></ul>
+    </section>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <p class="hint">Optional. A free <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> key adds an automatic estimate based on recent eBay graded sales (free plan: about 50 lookups a day). The key is saved only on this device.</p>
+      <label>PokemonPriceTracker API key<input id="pptKey" autocomplete="off" /></label>
+      <div class="actions">
+        <button class="btn primary" value="save" id="settingsSave">Save</button>
+        <button class="btn ghost" value="cancel">Close</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

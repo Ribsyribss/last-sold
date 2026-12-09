@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseLabel, buildQuery, ebaySoldUrl, estimate } from '../src/parse.js';
+
+test('PSA modern label', () => {
+  const c = parseLabel(`2023 POKEMON SV PAL EN-PALDEA EVOLVED #203        GEM MT
+MAGIKARP                                     10
+SPECIAL ILLUSTRATION RARE                85412367`);
+  assert.equal(c.grader, 'PSA');
+  assert.equal(c.grade, '10');
+  assert.equal(c.cert, '85412367');
+  assert.equal(c.year, '2023');
+  assert.equal(c.number, '203');
+  assert.equal(c.name, 'Magikarp');
+  assert.match(c.set, /Paldea Evolved/);
+  assert.match(c.variant, /Special Illustration Rare/);
+  assert.equal(buildQuery(c), 'Pokemon Magikarp 203 PSA 10');
+});
+
+test('PSA vintage label with grade on same line', () => {
+  const c = parseLabel(`1999 POKEMON GAME #4 MINT 9
+CHARIZARD-HOLO
+1ST EDITION 12345678
+PSA`);
+  assert.equal(c.grader, 'PSA');
+  assert.equal(c.grade, '9');
+  assert.equal(c.number, '4');
+  assert.equal(c.cert, '12345678');
+  assert.match(c.name, /Charizard/);
+  assert.match(c.variant, /1st Edition/);
+  assert.equal(buildQuery(c), 'Pokemon Charizard 4 PSA 9');
+});
+
+test('BGS label', () => {
+  const c = parseLabel(`BECKETT GRADING
+2021 Pokemon Evolving Skies #215/203
+Umbreon VMAX Alternate Art
+9.5 GEM MINT
+0012345678`);
+  assert.equal(c.grader, 'BGS');
+  assert.equal(c.grade, '9.5');
+  assert.equal(c.number, '215/203');
+  assert.match(c.name, /Umbreon VMAX/);
+  assert.equal(buildQuery(c), 'Pokemon Umbreon VMAX 215 BGS 9.5');
+});
+
+test('CGC label, Japanese', () => {
+  const c = parseLabel(`CGC 10 PRISTINE
+Pokémon (2023) Japanese
+Shiny Treasure ex #327 Charizard ex
+4123456001`);
+  assert.equal(c.grader, 'CGC');
+  assert.equal(c.grade, '10');
+  assert.equal(c.cert, '4123456001');
+  assert.equal(c.language, 'Japanese');
+});
+
+test('eBay URL filters to sold and completed', () => {
+  const u = new URL(ebaySoldUrl('Pokemon Magikarp 203 PSA 10'));
+  assert.equal(u.searchParams.get('LH_Sold'), '1');
+  assert.equal(u.searchParams.get('LH_Complete'), '1');
+  assert.equal(u.searchParams.get('_nkw'), 'Pokemon Magikarp 203 PSA 10');
+});
+
+test('estimate trims outliers', () => {
+  const e = estimate([100, 105, 110, 98, 102, 900]);
+  assert.equal(e.dropped, 1);
+  assert.equal(e.median, 102);
+  assert.equal(estimate([]), null);
+});
+
+test('OCR that loses the grade words still finds PSA 10 from cert and lone number', () => {
+  const c = parseLabel(`2023 POKEMON SV PAL EN-PALDEA EVOLVERGEROBIT
+MAGIKARP 10
+SPECIAL ILLUSTRATION RARE 85412367`);
+  assert.equal(c.grader, 'PSA');
+  assert.equal(c.grade, '10');
+  assert.equal(c.name, 'Magikarp');
+});

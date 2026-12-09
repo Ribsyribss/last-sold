@@ -1,0 +1,307 @@
+import { parseLabel, buildQuery, ebaySoldUrl, onethirtyPointUrl, certUrl, estimate } from './parse.js';
+
+const $ = (id) => document.getElementById(id);
+const FIELDS = ['name', 'number', 'set', 'year', 'grader', 'grade', 'variant', 'cert', 'language'];
+const HISTORY_KEY = 'lastSold.history';
+const KEY_KEY = 'lastSold.pptKey';
+
+let current = { thumb: '', raw: '' };
+let queryEdited = false;
+
+// ---------- image handling ----------
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// Grayscale + contrast stretch + upscale small images: helps OCR on slab labels.
+function prepareForOcr(img, labelOnly) {
+  const srcH = labelOnly ? Math.round(img.naturalHeight * 0.3) : img.naturalHeight;
+  const scale = Math.min(2.5, Math.max(1, 1800 / img.naturalWidth));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * scale);
+  c.height = Math.round(srcH * scale);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, img.naturalWidth, srcH, 0, 0, c.width, c.height);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const px = data.data;
+  let min = 255, max = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    px[i] = g;
+    if (g < min) min = g;
+    if (g > max) max = g;
+  }
+  const range = Math.max(1, max - min);
+  for (let i = 0; i < px.length; i += 4) {
+    const v = ((px[i] - min) / range) * 255;
+    px[i] = px[i + 1] = px[i + 2] = v;
+  }
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
+function makeThumb(img) {
+  const c = document.createElement('canvas');
+  const s = 160 / Math.max(img.naturalWidth, img.naturalHeight);
+  c.width = Math.round(img.naturalWidth * s);
+  c.height = Math.round(img.naturalHeight * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+
+function setStatus(html) {
+  const el = $('status');
+  el.hidden = !html;
+  el.innerHTML = html || '';
+}
+
+async function scan(file) {
+  if (!file) return;
+  const img = await loadImage(file);
+  $('preview').src = img.src;
+  $('preview').hidden = false;
+  $('dropText').hidden = true;
+  current.thumb = makeThumb(img);
+
+  if (!window.Tesseract) {
+    setStatus('The text reader is still loading. Check your connection and try again.');
+    return;
+  }
+  setStatus('Reading the label… <progress max="1" value="0"></progress>');
+  try {
+    const canvas = prepareForOcr(img, $('labelOnly').checked);
+    const { data } = await window.Tesseract.recognize(canvas, 'eng', {
+      logger: (m) => {
+        const bar = document.querySelector('#status progress');
+        if (bar && m.status === 'recognizing text') bar.value = m.progress;
+      },
+    });
+    current.raw = data.text;
+    setStatus('');
+    showCard(parseLabel(data.text));
+  } catch (err) {
+    console.error(err);
+    setStatus('Could not read the photo. You can type the card details below.');
+    current.raw = '';
+    showCard(parseLabel(''));
+  }
+}
+
+// ---------- confirm screen ----------
+
+function readCard() {
+  const card = {};
+  for (const f of FIELDS) card[f] = $(`f-${f}`).value.trim();
+  return card;
+}
+
+function showCard(card, query) {
+  for (const f of FIELDS) $(`f-${f}`).value = card[f] || '';
+  $('rawText').textContent = current.raw || '(nothing read)';
+  queryEdited = Boolean(query);
+  $('f-query').value = query || buildQuery(card);
+  $('prices').value = '';
+  $('manualEstimate').hidden = true;
+  $('apiEstimate').hidden = true;
+  $('confirm').hidden = false;
+  refreshLinks();
+  $('confirm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  autoEstimate(card);
+}
+
+function refreshLinks() {
+  const card = readCard();
+  if (!queryEdited) $('f-query').value = buildQuery(card);
+  $('ebayBtn').href = ebaySoldUrl($('f-query').value);
+  const cu = certUrl(card.grader, card.cert);
+  $('certBtn').hidden = !cu;
+  if (cu) $('certBtn').href = cu;
+}
+
+// ---------- price estimate ----------
+
+const money = (n) => `$${Number(n).toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
+
+function updateManualEstimate() {
+  const prices = ($('prices').value.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((s) => Number(s.replace(/,/g, '')));
+  const e = estimate(prices);
+  const box = $('manualEstimate');
+  box.hidden = !e;
+  if (!e) return;
+  box.innerHTML = `<strong>${money(e.median)}</strong>
+    Median of ${e.count} sale${e.count === 1 ? '' : 's'} · range ${money(e.low)} to ${money(e.high)}
+    ${e.dropped ? `· ${e.dropped} outlier${e.dropped === 1 ? '' : 's'} ignored` : ''}`;
+}
+
+// Finds a price for e.g. "psa10" anywhere in the PokemonPriceTracker response.
+function findGradePrice(obj, gradeKey) {
+  let found = null;
+  const priceOf = (v) => {
+    if (typeof v === 'number') return { price: v };
+    if (!v || typeof v !== 'object') return null;
+    const price = v.smartMarketPrice ?? v.medianPrice ?? v.median ?? v.averagePrice ?? v.avg ?? v.average ?? v.price;
+    return typeof price === 'number' ? { price, count: v.salesCount ?? v.count ?? v.sales } : null;
+  };
+  const walk = (o, depth) => {
+    if (found || !o || typeof o !== 'object' || depth > 6) return;
+    for (const [k, v] of Object.entries(o)) {
+      if (k.toLowerCase().replace(/[^a-z0-9.]/g, '') === gradeKey) {
+        const p = priceOf(v);
+        if (p) { found = p; return; }
+      }
+      walk(v, depth + 1);
+    }
+  };
+  walk(obj, 0);
+  return found;
+}
+
+async function autoEstimate(card) {
+  const key = localStorage.getItem(KEY_KEY);
+  const box = $('apiEstimate');
+  if (!key || !card.name) return;
+  box.hidden = false;
+  box.textContent = 'Looking up recent eBay graded sales…';
+  try {
+    const p = new URLSearchParams({ search: card.name, limit: '10', includeEbay: 'true', days: '90' });
+    if (card.language === 'Japanese') p.set('language', 'japanese');
+    const res = await fetch(`https://www.pokemonpricetracker.com/api/v2/cards?${p}`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const list = Array.isArray(json) ? json : json.data || json.cards || [];
+    const num = (card.number || '').split('/')[0].replace(/^0+/, '');
+    const match =
+      list.find((c) => String(c.cardNumber ?? c.number ?? '').split('/')[0].replace(/^0+/, '') === num) || list[0];
+    if (!match) throw new Error('no match');
+    const gradeKey = `${(card.grader || 'psa').toLowerCase()}${card.grade}`;
+    const hit = findGradePrice(match.ebay || match, gradeKey);
+    if (!hit) {
+      box.textContent = `No recent ${card.grader || 'PSA'} ${card.grade} sales found for ${match.name || card.name}.`;
+      return;
+    }
+    box.innerHTML = `<strong>${money(hit.price)}</strong>
+      ${card.grader || 'PSA'} ${card.grade} · ${match.name || card.name}${match.setName ? ` (${match.setName})` : ''}
+      ${hit.count ? `· ${hit.count} recent eBay sales` : ''} · via PokemonPriceTracker`;
+  } catch (err) {
+    console.warn(err);
+    box.textContent = 'Automatic estimate unavailable right now. Use the eBay button or paste prices below.';
+  }
+}
+
+// ---------- history ----------
+
+const loadHistory = () => JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+const saveHistory = (h) => localStorage.setItem(HISTORY_KEY, JSON.stringify(h.slice(0, 200)));
+
+function renderHistory() {
+  const items = loadHistory();
+  $('historyEmpty').hidden = items.length > 0;
+  const ul = $('history');
+  ul.innerHTML = '';
+  items.forEach((it, i) => {
+    const li = document.createElement('li');
+    const img = document.createElement('img');
+    img.src = it.thumb || 'icon.svg';
+    img.alt = '';
+    const text = document.createElement('div');
+    const title = document.createElement('div');
+    title.textContent = [it.card.name || 'Unknown card', it.card.number && `#${it.card.number}`].filter(Boolean).join(' ');
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = [
+      [it.card.grader, it.card.grade].filter(Boolean).join(' '),
+      it.estimate && `est. ${money(it.estimate)}`,
+      new Date(it.at).toLocaleDateString(),
+    ].filter(Boolean).join(' · ');
+    text.append(title, meta);
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.setAttribute('aria-label', 'Remove');
+    del.textContent = '×';
+    del.onclick = (e) => {
+      e.stopPropagation();
+      const h = loadHistory();
+      h.splice(i, 1);
+      saveHistory(h);
+      renderHistory();
+    };
+    li.append(img, text, del);
+    li.onclick = () => {
+      current = { thumb: it.thumb, raw: it.raw || '' };
+      $('preview').src = it.thumb;
+      $('preview').hidden = false;
+      $('dropText').hidden = true;
+      showCard(it.card, it.query);
+    };
+    ul.append(li);
+  });
+}
+
+function saveCurrent() {
+  const prices = ($('prices').value.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((s) => Number(s.replace(/,/g, '')));
+  const e = estimate(prices);
+  const h = loadHistory();
+  h.unshift({ at: Date.now(), card: readCard(), query: queryEdited ? $('f-query').value : '', thumb: current.thumb, raw: current.raw, estimate: e?.median });
+  saveHistory(h);
+  renderHistory();
+  $('saveBtn').textContent = 'Saved ✓';
+  setTimeout(() => ($('saveBtn').textContent = 'Save to history'), 1500);
+}
+
+function reset() {
+  $('file').value = '';
+  $('preview').hidden = true;
+  $('dropText').hidden = false;
+  $('confirm').hidden = true;
+  setStatus('');
+  current = { thumb: '', raw: '' };
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------- wiring ----------
+
+$('file').addEventListener('change', (e) => scan(e.target.files[0]));
+const drop = $('drop');
+drop.addEventListener('dragover', (e) => e.preventDefault());
+drop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  scan(e.dataTransfer.files[0]);
+});
+// Paste a screenshot straight from the clipboard on desktop.
+window.addEventListener('paste', (e) => {
+  const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
+  if (item) scan(item.getAsFile());
+});
+
+for (const f of FIELDS) $(`f-${f}`).addEventListener('input', refreshLinks);
+$('f-query').addEventListener('input', () => {
+  queryEdited = true;
+  refreshLinks();
+});
+$('pointBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('f-query').value); } catch { /* clipboard blocked */ }
+  window.open(onethirtyPointUrl(), '_blank', 'noopener');
+});
+$('prices').addEventListener('input', updateManualEstimate);
+$('saveBtn').addEventListener('click', saveCurrent);
+$('newBtn').addEventListener('click', reset);
+
+$('settingsBtn').addEventListener('click', () => {
+  $('pptKey').value = localStorage.getItem(KEY_KEY) || '';
+  $('settings').showModal();
+});
+$('settingsSave').addEventListener('click', () => {
+  const v = $('pptKey').value.trim();
+  if (v) localStorage.setItem(KEY_KEY, v);
+  else localStorage.removeItem(KEY_KEY);
+});
+
+renderHistory();
