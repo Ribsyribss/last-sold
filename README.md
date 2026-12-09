@@ -9,7 +9,8 @@ A free, phone-friendly web app for pricing graded Pokémon cards.
 5. Optional price estimate:
    - Copy the eBay sold page (or just the prices), paste it in, and get a median with outliers removed, or
    - Add a free [PokemonPriceTracker](https://www.pokemonpricetracker.com/) key in Settings for an automatic estimate from recent eBay graded sales.
-6. Save cards to your history (stored only on that device).
+6. All prices show in Canadian dollars. US prices from eBay are converted with a free daily exchange rate ([Frankfurter](https://frankfurter.dev/)); "C $" prices are used as-is.
+7. Save cards to your history (stored only on that device).
 
 ## Run it
 

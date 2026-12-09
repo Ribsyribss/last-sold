@@ -128,16 +128,53 @@ function refreshLinks() {
 
 // ---------- price estimate ----------
 
-const money = (n) => `$${Number(n).toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
+const money = (n) => `C$${Number(n).toLocaleString('en-CA', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
 
-function updateManualEstimate() {
-  const e = estimate(extractPrices($('prices').value));
+// Free USD -> CAD rate (Frankfurter, no key). Cached for 12 hours on the device.
+const FX_KEY = 'lastSold.usdcad';
+let usdCad = JSON.parse(localStorage.getItem(FX_KEY) || 'null');
+async function loadRate() {
+  if (usdCad && Date.now() - usdCad.at < 12 * 3600 * 1000) return usdCad;
+  try {
+    const res = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=CAD');
+    const json = await res.json();
+    if (json?.rates?.CAD) {
+      usdCad = { rate: json.rates.CAD, date: json.date, at: Date.now() };
+      localStorage.setItem(FX_KEY, JSON.stringify(usdCad));
+    }
+  } catch (err) {
+    console.warn('exchange rate unavailable', err);
+  }
+  return usdCad;
+}
+loadRate();
+
+// Converts pasted prices to CAD. Returns { prices, note } or { error }.
+async function toCad({ currency, prices }) {
+  if (currency === 'CAD') return { prices, note: '' };
+  const fx = await loadRate();
+  if (!fx) return { error: 'These prices are in US dollars and the exchange rate could not be loaded. Check your connection and paste again.' };
+  return { prices: prices.map((p) => p * fx.rate), note: `Converted from US$ at ${fx.rate.toFixed(4)} (${fx.date})` };
+}
+
+let lastEstimate = null;
+async function updateManualEstimate() {
   const box = $('manualEstimate');
+  const converted = await toCad(extractPrices($('prices').value));
+  if (converted.error) {
+    lastEstimate = null;
+    box.hidden = false;
+    box.textContent = converted.error;
+    return;
+  }
+  const e = estimate(converted.prices);
+  lastEstimate = e;
   box.hidden = !e;
   if (!e) return;
   box.innerHTML = `<strong>${money(e.median)}</strong>
     Median of ${e.count} sale${e.count === 1 ? '' : 's'} · range ${money(e.low)} to ${money(e.high)}
-    ${e.dropped ? `· ${e.dropped} outlier${e.dropped === 1 ? '' : 's'} ignored` : ''}`;
+    ${e.dropped ? `· ${e.dropped} outlier${e.dropped === 1 ? '' : 's'} ignored` : ''}
+    ${converted.note ? `<div class="hint">${converted.note}</div>` : ''}`;
 }
 
 // Finds a price for e.g. "psa10" anywhere in the PokemonPriceTracker response.
@@ -194,7 +231,9 @@ async function autoEstimate(card) {
       box.textContent = `No recent ${card.grader || 'PSA'} ${card.grade} sales found for ${match.name || card.name}.`;
       return;
     }
-    box.innerHTML = `<strong>${money(hit.price)}</strong>
+    const fx = await loadRate();
+    if (!fx) throw new Error('the exchange rate could not be loaded');
+    box.innerHTML = `<strong>${money(hit.price * fx.rate)}</strong>
       ${card.grader || 'PSA'} ${card.grade} · ${match.name || card.name}${match.setName ? ` (${match.setName})` : ''}
       ${hit.count ? `· ${hit.count} recent eBay sales` : ''} · via PokemonPriceTracker`;
   } catch (err) {
@@ -254,7 +293,7 @@ function renderHistory() {
 }
 
 function saveCurrent() {
-  const e = estimate(extractPrices($('prices').value));
+  const e = $('prices').value.trim() ? lastEstimate : null;
   const h = loadHistory();
   h.unshift({ at: Date.now(), card: readCard(), query: queryEdited ? $('f-query').value : '', thumb: current.thumb, raw: current.raw, estimate: e?.median });
   saveHistory(h);

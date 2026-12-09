@@ -80,8 +80,13 @@ SPECIAL ILLUSTRATION RARE 85412367`);
 
 test('extractPrices reads $ amounts from pasted eBay text and ignores other numbers', () => {
   const pasted = `Sold  Dec 3, 2026\n2023 Pokemon Magikarp #203 PSA 10\n$1,215.00\nor Best Offer\n+$5.99 delivery\nSold Dec 1, 2026\nMagikarp 203 PSA 10\n$1,180.50`;
-  assert.deepEqual(extractPrices(pasted), [1215, 1180.5]);
-  assert.deepEqual(extractPrices('120 115.50 98'), [120, 115.5, 98]);
+  assert.deepEqual(extractPrices(pasted), { currency: 'USD', prices: [1215, 1180.5] });
+  assert.deepEqual(extractPrices('120 115.50 98'), { currency: 'CAD', prices: [120, 115.5, 98] });
+});
+
+test('extractPrices prefers C $ amounts and does not double count', () => {
+  const pasted = `Sold Dec 3\nUS $100.00\napproximately C $139.00\n+C $8.00 shipping\nSold Dec 2\nC $150.00`;
+  assert.deepEqual(extractPrices(pasted), { currency: 'CAD', prices: [139, 150] });
 });
 
 test('labelTitle matches the PSA label wording', () => {

@@ -201,16 +201,26 @@ export function certUrl(grader, cert) {
   }
 }
 
-// Pulls sale prices out of pasted text. If the text has $ amounts (e.g. copied
-// from the eBay sold page), only those count, so dates and card numbers are ignored.
+// Pulls sale prices out of pasted text and says which currency they are in.
+// eBay shows Canadian prices as "C $120.00" and US prices as "$120.00" or "US $120.00".
+// When a page shows both (a US price with "approximately C $..."), the C $ amounts win,
+// so nothing is counted twice. "+$5.99 delivery" style shipping is skipped.
 export function extractPrices(text) {
   const s = String(text || '');
-  // Skip "+$5.99 delivery" style shipping amounts.
-  const dollar = [...s.matchAll(/(\+\s?)?\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\s*(?:delivery|shipping|postage))/gi)]
+  const re = /(\+\s?)?(C|CA|CAD|US|USD)?\s?\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\s*(?:delivery|shipping|postage))/gi;
+  const found = [...s.matchAll(re)]
     .filter((m) => !m[1])
-    .map((m) => Number(`${m[2].replace(/,/g, '')}.${m[3] || 0}`));
-  if (dollar.length) return dollar;
-  return (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((x) => Number(x.replace(/,/g, '')));
+    .map((m) => ({
+      currency: /^C/i.test(m[2] || '') ? 'CAD' : 'USD',
+      amount: Number(`${m[3].replace(/,/g, '')}.${m[4] || 0}`),
+    }));
+  if (found.length) {
+    const cad = found.filter((f) => f.currency === 'CAD');
+    if (cad.length) return { currency: 'CAD', prices: cad.map((f) => f.amount) };
+    return { currency: 'USD', prices: found.map((f) => f.amount) };
+  }
+  // Plain numbers with no $ sign: treat as already in CAD (typed by hand).
+  return { currency: 'CAD', prices: (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((x) => Number(x.replace(/,/g, ''))) };
 }
 
 // Robust median of sold prices with outliers trimmed (used for manual price entry).
