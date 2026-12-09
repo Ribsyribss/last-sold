@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLabel, buildQuery, ebaySoldUrl, estimate } from '../src/parse.js';
+import { parseLabel, buildQuery, ebaySoldUrl, estimate, extractPrices } from '../src/parse.js';
 
 test('PSA modern label', () => {
   const c = parseLabel(`2023 POKEMON SV PAL EN-PALDEA EVOLVED #203        GEM MT
@@ -76,4 +76,10 @@ SPECIAL ILLUSTRATION RARE 85412367`);
   assert.equal(c.grader, 'PSA');
   assert.equal(c.grade, '10');
   assert.equal(c.name, 'Magikarp');
+});
+
+test('extractPrices reads $ amounts from pasted eBay text and ignores other numbers', () => {
+  const pasted = `Sold  Dec 3, 2026\n2023 Pokemon Magikarp #203 PSA 10\n$1,215.00\nor Best Offer\n+$5.99 delivery\nSold Dec 1, 2026\nMagikarp 203 PSA 10\n$1,180.50`;
+  assert.deepEqual(extractPrices(pasted), [1215, 1180.5]);
+  assert.deepEqual(extractPrices('120 115.50 98'), [120, 115.5, 98]);
 });

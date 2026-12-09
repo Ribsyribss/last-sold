@@ -1,4 +1,4 @@
-import { parseLabel, buildQuery, ebaySoldUrl, onethirtyPointUrl, certUrl, estimate } from './parse.js';
+import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices } from './parse.js';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ['name', 'number', 'set', 'year', 'grader', 'grade', 'variant', 'cert', 'language'];
@@ -129,8 +129,7 @@ function refreshLinks() {
 const money = (n) => `$${Number(n).toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
 
 function updateManualEstimate() {
-  const prices = ($('prices').value.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((s) => Number(s.replace(/,/g, '')));
-  const e = estimate(prices);
+  const e = estimate(extractPrices($('prices').value));
   const box = $('manualEstimate');
   box.hidden = !e;
   if (!e) return;
@@ -165,8 +164,18 @@ function findGradePrice(obj, gradeKey) {
 async function autoEstimate(card) {
   const key = localStorage.getItem(KEY_KEY);
   const box = $('apiEstimate');
-  if (!key || !card.name) return;
   box.hidden = false;
+  if (!key) {
+    box.innerHTML = `Automatic estimate is off. It needs a free key from
+      <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> (no card needed).
+      <button type="button" class="btn" id="addKeyBtn" style="margin-top:8px;width:100%">Add free key</button>`;
+    $('addKeyBtn').onclick = () => $('settingsBtn').click();
+    return;
+  }
+  if (!card.name) {
+    box.textContent = 'Enter the card name above to get an estimate.';
+    return;
+  }
   box.textContent = 'Looking up recent eBay graded sales…';
   try {
     const p = new URLSearchParams({ search: card.name, limit: '10', includeEbay: 'true', days: '90' });
@@ -174,7 +183,9 @@ async function autoEstimate(card) {
     const res = await fetch(`https://www.pokemonpricetracker.com/api/v2/cards?${p}`, {
       headers: { Authorization: `Bearer ${key}` },
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (res.status === 401 || res.status === 403) throw new Error('the API key was rejected. Check it in Settings');
+    if (res.status === 429) throw new Error('the free daily limit is used up. It resets tomorrow');
+    if (!res.ok) throw new Error(`the price service answered ${res.status}`);
     const json = await res.json();
     const list = Array.isArray(json) ? json : json.data || json.cards || [];
     const num = (card.number || '').split('/')[0].replace(/^0+/, '');
@@ -192,7 +203,8 @@ async function autoEstimate(card) {
       ${hit.count ? `· ${hit.count} recent eBay sales` : ''} · via PokemonPriceTracker`;
   } catch (err) {
     console.warn(err);
-    box.textContent = 'Automatic estimate unavailable right now. Use the eBay button or paste prices below.';
+    const why = err instanceof TypeError ? 'the price service could not be reached from this browser' : err.message;
+    box.textContent = `Automatic estimate unavailable: ${why}. Use the eBay button or paste prices below.`;
   }
 }
 
@@ -246,8 +258,7 @@ function renderHistory() {
 }
 
 function saveCurrent() {
-  const prices = ($('prices').value.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((s) => Number(s.replace(/,/g, '')));
-  const e = estimate(prices);
+  const e = estimate(extractPrices($('prices').value));
   const h = loadHistory();
   h.unshift({ at: Date.now(), card: readCard(), query: queryEdited ? $('f-query').value : '', thumb: current.thumb, raw: current.raw, estimate: e?.median });
   saveHistory(h);
@@ -281,14 +292,15 @@ window.addEventListener('paste', (e) => {
   if (item) scan(item.getAsFile());
 });
 
-for (const f of FIELDS) $(`f-${f}`).addEventListener('input', refreshLinks);
+let estTimer;
+for (const f of FIELDS) $(`f-${f}`).addEventListener('input', () => {
+  refreshLinks();
+  clearTimeout(estTimer);
+  estTimer = setTimeout(() => autoEstimate(readCard()), 900);
+});
 $('f-query').addEventListener('input', () => {
   queryEdited = true;
   refreshLinks();
-});
-$('pointBtn').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('f-query').value); } catch { /* clipboard blocked */ }
-  window.open(onethirtyPointUrl(), '_blank', 'noopener');
 });
 $('prices').addEventListener('input', updateManualEstimate);
 $('saveBtn').addEventListener('click', saveCurrent);
@@ -302,6 +314,7 @@ $('settingsSave').addEventListener('click', () => {
   const v = $('pptKey').value.trim();
   if (v) localStorage.setItem(KEY_KEY, v);
   else localStorage.removeItem(KEY_KEY);
+  if (!$('confirm').hidden) autoEstimate(readCard());
 });
 
 renderHistory();

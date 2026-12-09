@@ -5,9 +5,9 @@ A free, phone-friendly web app for pricing graded Pokémon cards.
 1. Take a photo (or pick a screenshot) of a PSA, BGS, CGC, SGC or TAG slab.
 2. The label is read **on your phone** with free text recognition ([Tesseract.js](https://github.com/naptha/tesseract.js)). No API key, no cost, nothing uploaded.
 3. Check or fix the card name, number, grader, grade and cert on the confirm screen.
-4. One tap opens **eBay sold listings** for that exact card and grade, newest first. There's also a 130point button (copies the search) and a cert verification link.
+4. One tap opens **eBay sold listings** for that exact card and grade, newest first. There's also a link to verify the cert with the grader.
 5. Optional price estimate:
-   - Paste the sold prices you see and get a median with outliers removed, or
+   - Copy the eBay sold page (or just the prices), paste it in, and get a median with outliers removed, or
    - Add a free [PokemonPriceTracker](https://www.pokemonpricetracker.com/) key in Settings for an automatic estimate from recent eBay graded sales.
 6. Save cards to your history (stored only on that device).
 

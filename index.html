@@ -58,14 +58,13 @@
 
       <div class="actions">
         <a id="ebayBtn" class="btn primary" target="_blank" rel="noopener">See eBay sold listings</a>
-        <button id="pointBtn" class="btn">130point (copies search)</button>
         <a id="certBtn" class="btn" target="_blank" rel="noopener" hidden>Verify cert</a>
       </div>
 
       <details id="estimateBox" open>
         <summary>Price estimate</summary>
         <div id="apiEstimate" class="estimate" hidden></div>
-        <p class="hint">Paste the sold prices you see on eBay (one per line or separated by spaces) to get a median with outliers removed.</p>
+        <p class="hint">Or open the eBay sold listings, copy the page text (or just the prices), and paste it here. Prices with a $ sign are picked out automatically.</p>
         <textarea id="prices" rows="3" placeholder="e.g. 120 115.50 132 98"></textarea>
         <div id="manualEstimate" class="estimate" hidden></div>
       </details>

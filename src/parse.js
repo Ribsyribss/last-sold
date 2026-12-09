@@ -155,7 +155,7 @@ export function parseLabel(rawText) {
   };
 }
 
-// Search text used for eBay and 130point. Kept short on purpose: very long
+// Search text used for eBay. Kept short on purpose: very long
 // queries return nothing on eBay because seller titles vary.
 export function buildQuery(card) {
   const num = (card.number || '').split('/')[0].replace(/^0+(?=\d)/, '');
@@ -168,10 +168,6 @@ export function buildQuery(card) {
 export function ebaySoldUrl(query) {
   const p = new URLSearchParams({ _nkw: query, LH_Sold: '1', LH_Complete: '1', _sop: '13' });
   return `https://www.ebay.com/sch/i.html?${p.toString()}`;
-}
-
-export function onethirtyPointUrl() {
-  return 'https://130point.com/sales/';
 }
 
 export function psaCertUrl(cert) {
@@ -187,6 +183,18 @@ export function certUrl(grader, cert) {
     case 'SGC': return 'https://gosgc.com/card-lookup';
     default: return '';
   }
+}
+
+// Pulls sale prices out of pasted text. If the text has $ amounts (e.g. copied
+// from the eBay sold page), only those count, so dates and card numbers are ignored.
+export function extractPrices(text) {
+  const s = String(text || '');
+  // Skip "+$5.99 delivery" style shipping amounts.
+  const dollar = [...s.matchAll(/(\+\s?)?\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\s*(?:delivery|shipping|postage))/gi)]
+    .filter((m) => !m[1])
+    .map((m) => Number(`${m[2].replace(/,/g, '')}.${m[3] || 0}`));
+  if (dollar.length) return dollar;
+  return (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((x) => Number(x.replace(/,/g, '')));
 }
 
 // Robust median of sold prices with outliers trimmed (used for manual price entry).
