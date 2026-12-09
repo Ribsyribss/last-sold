@@ -75,3 +75,5 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .check input { width: auto; }
 .actions .btn:not(.primary) { flex: 1 1 0; }
+.steps { padding-left: 20px; }
+#prices { margin-top: 8px; }

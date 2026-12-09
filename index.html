@@ -64,8 +64,13 @@
       <details id="estimateBox" open>
         <summary>Price estimate</summary>
         <div id="apiEstimate" class="estimate" hidden></div>
-        <p class="hint">Or open the eBay sold listings, copy the page text (or just the prices), and paste it here. Prices with a $ sign are picked out automatically.</p>
-        <textarea id="prices" rows="3" placeholder="e.g. 120 115.50 132 98"></textarea>
+        <ol class="hint steps">
+          <li>Tap <b>See eBay sold listings</b>.</li>
+          <li>On eBay, select all and copy the page (or just the prices).</li>
+          <li>Come back and tap <b>Paste eBay page</b>.</li>
+        </ol>
+        <button type="button" id="pasteBtn" class="btn" style="width:100%">Paste eBay page</button>
+        <textarea id="prices" rows="3" placeholder="…or paste or type prices here, e.g. $120 $115.50 $132"></textarea>
         <div id="manualEstimate" class="estimate" hidden></div>
       </details>
 

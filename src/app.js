@@ -164,14 +164,8 @@ function findGradePrice(obj, gradeKey) {
 async function autoEstimate(card) {
   const key = localStorage.getItem(KEY_KEY);
   const box = $('apiEstimate');
-  box.hidden = false;
-  if (!key) {
-    box.innerHTML = `Automatic estimate is off. It needs a free key from
-      <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> (no card needed).
-      <button type="button" class="btn" id="addKeyBtn" style="margin-top:8px;width:100%">Add free key</button>`;
-    $('addKeyBtn').onclick = () => $('settingsBtn').click();
-    return;
-  }
+  box.hidden = !key;
+  if (!key) return; // Optional: paste flow below is the main path.
   if (!card.name) {
     box.textContent = 'Enter the card name above to get an estimate.';
     return;
@@ -303,6 +297,14 @@ $('f-query').addEventListener('input', () => {
   refreshLinks();
 });
 $('prices').addEventListener('input', updateManualEstimate);
+$('pasteBtn').addEventListener('click', async () => {
+  try {
+    $('prices').value = await navigator.clipboard.readText();
+    updateManualEstimate();
+  } catch {
+    $('prices').focus(); // Clipboard read blocked: let them long-press and paste.
+  }
+});
 $('saveBtn').addEventListener('click', saveCurrent);
 $('newBtn').addEventListener('click', reset);
 
