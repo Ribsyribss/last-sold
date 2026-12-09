@@ -1,4 +1,4 @@
-import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle, cardFromPsaCert } from './parse.js?v=6';
+import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle, cardFromPsaCert } from './parse.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ['name', 'number', 'set', 'year', 'grader', 'grade', 'variant', 'cert', 'language'];
@@ -372,7 +372,7 @@ function reset() {
 
 // ---------- wiring ----------
 
-$('file').addEventListener('change', (e) => scan(e.target.files[0]));
+$('file')?.addEventListener('change', (e) => scan(e.target.files[0]));
 const drop = $('drop');
 drop.addEventListener('dragover', (e) => e.preventDefault());
 drop.addEventListener('drop', (e) => {
@@ -386,22 +386,22 @@ window.addEventListener('paste', (e) => {
 });
 
 let estTimer;
-for (const f of FIELDS) $(`f-${f}`).addEventListener('input', () => {
+for (const f of FIELDS) $(`f-${f}`)?.addEventListener('input', () => {
   refreshLinks();
   clearTimeout(estTimer);
   estTimer = setTimeout(() => autoEstimate(readCard()), 900);
 });
 let certTimer;
-$('f-cert').addEventListener('input', () => {
+$('f-cert')?.addEventListener('input', () => {
   clearTimeout(certTimer);
   certTimer = setTimeout(() => lookupCert($('f-cert').value), 900);
 });
-$('f-query').addEventListener('input', () => {
+$('f-query')?.addEventListener('input', () => {
   queryEdited = true;
   refreshLinks();
 });
-$('prices').addEventListener('input', updateManualEstimate);
-$('pasteBtn').addEventListener('click', async () => {
+$('prices')?.addEventListener('input', updateManualEstimate);
+$('pasteBtn')?.addEventListener('click', async () => {
   try {
     $('prices').value = await navigator.clipboard.readText();
     updateManualEstimate();
@@ -409,8 +409,8 @@ $('pasteBtn').addEventListener('click', async () => {
     $('prices').focus(); // Clipboard read blocked: let them long-press and paste.
   }
 });
-$('saveBtn').addEventListener('click', saveCurrent);
-$('newBtn').addEventListener('click', reset);
+$('saveBtn')?.addEventListener('click', saveCurrent);
+$('newBtn')?.addEventListener('click', reset);
 
 function openSettings() {
   const panel = $('settings');
@@ -420,9 +420,9 @@ function openSettings() {
   panel.hidden = false;
   panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-$('settingsBtn').addEventListener('click', openSettings);
-$('settingsClose').addEventListener('click', () => ($('settings').hidden = true));
-$('settingsSave').addEventListener('click', () => {
+$('settingsBtn')?.addEventListener('click', openSettings);
+$('settingsClose')?.addEventListener('click', () => ($('settings').hidden = true));
+$('settingsSave')?.addEventListener('click', () => {
   const v = $('pptKey').value.trim();
   if (v) localStorage.setItem(KEY_KEY, v);
   else localStorage.removeItem(KEY_KEY);
