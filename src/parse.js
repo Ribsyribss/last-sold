@@ -245,6 +245,47 @@ export function extractPrices(text) {
   return { currency: 'CAD', prices: (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((x) => Number(x.replace(/,/g, ''))) };
 }
 
+// Reads individual sold listings out of a copied eBay "Sold items" results page.
+// Each listing starts with "Sold Dec 3, 2026", then the title, then the price and shipping.
+// Only the first price after each "Sold" date counts, so filter buttons, sponsored items and
+// shipping amounts elsewhere on the page are ignored. With a grader and grade, listings whose
+// title shows a different grade (eBay mixes in PSA 9s when you search PSA 10) are skipped.
+export function parseSoldListings(text, card = {}) {
+  let s = String(text || '');
+  const cut = s.search(/results matching fewer words/i);
+  if (cut > 0) s = s.slice(0, cut);
+  const marker = /\bSold\s+([A-Z][a-z]{2})\.?\s+(\d{1,2}),?\s+(\d{4})/g;
+  const marks = [...s.matchAll(marker)];
+  const priceRe = /(\+\s?)?(C|CA|CAD|US|USD)?\s?\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\s*(?:delivery|shipping|postage))/gi;
+  const listings = [];
+  marks.forEach((m, i) => {
+    const seg = s.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : s.length);
+    const prices = [...seg.matchAll(priceRe)].filter((p) => !p[1]);
+    if (!prices.length) return;
+    // A US listing seen from Canada shows "US $100.00" and "approximately C $139.00": prefer the C $ one.
+    const near = prices.filter((p) => p.index - prices[0].index < 60);
+    const pick = near.find((p) => /^C/i.test(p[2] || '')) || prices[0];
+    const title = seg.slice(0, prices[0].index).replace(/\s+/g, ' ').replace(/^(new listing|sponsored)\s*/i, '').trim();
+    listings.push({
+      date: `${m[1]} ${m[2]}, ${m[3]}`,
+      title,
+      currency: /^C/i.test(pick[2] || '') ? 'CAD' : 'USD',
+      amount: Number(`${pick[3].replace(/,/g, '')}.${pick[4] || 0}`),
+    });
+  });
+  if (!listings.length) return { listings, skipped: 0 };
+  let kept = listings;
+  if (card.grader && card.grade && card.grade !== 'Authentic') {
+    const g = card.grade.replace('.', '\\.');
+    const want = new RegExp(`\\b${card.grader}\\s*-?\\s*${g}(?![\\d.])`, 'i');
+    const anyGrade = new RegExp(`\\b(PSA|BGS|CGC|SGC|TAG|BECKETT)\\s*-?\\s*\\d`, 'i');
+    // Keep titles with the right grade; drop titles that clearly name a different grade.
+    const filtered = listings.filter((l) => want.test(l.title) || !anyGrade.test(l.title));
+    if (filtered.length) kept = filtered;
+  }
+  return { listings: kept, skipped: listings.length - kept.length };
+}
+
 // Robust median of sold prices with outliers trimmed (used for manual price entry).
 export function estimate(prices) {
   const xs = prices.map(Number).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);

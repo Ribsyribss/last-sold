@@ -1,4 +1,4 @@
-import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle, cardFromPsaCert } from './parse.js?v=7';
+import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle, cardFromPsaCert, parseSoldListings } from './parse.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ['name', 'number', 'set', 'year', 'grader', 'grade', 'variant', 'cert', 'language'];
@@ -134,6 +134,7 @@ async function lookupCert(cert) {
       console.warn(err);
       const why = err instanceof TypeError ? 'PSA blocked the lookup from this browser' : err.message;
       certNote(`Cert lookup didn't work: ${why}. Tap Verify cert to see the card on PSA's site.`);
+      autoEstimate(readCard());
       return;
     }
   }
@@ -165,13 +166,16 @@ function showCard(card, query) {
   queryEdited = Boolean(query);
   $('f-query').value = query || buildQuery(card);
   $('prices').value = '';
+  lastEstimate = null;
   $('manualEstimate').hidden = true;
   $('apiEstimate').hidden = true;
   $('confirm').hidden = false;
   $('fixBox').open = !card.name;
   refreshLinks();
   $('confirm').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  autoEstimate(card);
+  const psaComing = card.cert && (!card.grader || card.grader === 'PSA') && localStorage.getItem(PSA_TOKEN_KEY) && !query;
+  if (psaComing) $('apiEstimate').textContent = 'Getting recent eBay sales…';
+  else autoEstimate(card);
 }
 
 function refreshLinks() {
@@ -216,9 +220,26 @@ async function toCad({ currency, prices }) {
 }
 
 let lastEstimate = null;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
 async function updateManualEstimate() {
   const box = $('manualEstimate');
-  const converted = await toCad(extractPrices($('prices').value));
+  const text = $('prices').value;
+  const { listings, skipped } = parseSoldListings(text, readCard());
+  let converted;
+  let sales = [];
+  if (listings.length) {
+    // A copied eBay sold page: use one price per sold listing.
+    const usd = listings.some((l) => l.currency === 'USD');
+    const fx = usd ? await loadRate() : null;
+    if (usd && !fx) converted = { error: 'Some prices are in US dollars and the exchange rate could not be loaded. Check your connection and paste again.' };
+    else {
+      sales = listings.map((l) => ({ ...l, cad: l.currency === 'USD' ? l.amount * fx.rate : l.amount }));
+      converted = { prices: sales.map((l) => l.cad), note: usd ? `US$ prices converted at ${fx.rate.toFixed(4)} (${fx.date})` : '' };
+    }
+  } else {
+    converted = await toCad(extractPrices(text));
+  }
   if (converted.error) {
     lastEstimate = null;
     box.hidden = false;
@@ -227,12 +248,18 @@ async function updateManualEstimate() {
   }
   const e = estimate(converted.prices);
   lastEstimate = e;
-  box.hidden = !e;
-  if (!e) return;
+  box.hidden = !text.trim();
+  if (!e) {
+    box.textContent = "No sale prices found in what you pasted. On eBay's sold listings page, select all (Ctrl+A or Cmd+A), copy, and paste again.";
+    return;
+  }
+  const list = sales.slice(0, 15).map((l) => `<li><span>${esc(l.date)}</span><b>${money(l.cad)}</b><small>${esc(l.title.slice(0, 80))}</small></li>`).join('');
   box.innerHTML = `<strong>${money(e.median)}</strong>
     Median of ${e.count} sale${e.count === 1 ? '' : 's'} · range ${money(e.low)} to ${money(e.high)}
     ${e.dropped ? `· ${e.dropped} outlier${e.dropped === 1 ? '' : 's'} ignored` : ''}
-    ${converted.note ? `<div class="hint">${converted.note}</div>` : ''}`;
+    ${skipped ? `· ${skipped} other-grade listing${skipped === 1 ? '' : 's'} skipped` : ''}
+    ${converted.note ? `<div class="hint">${converted.note}</div>` : ''}
+    ${list ? `<div class="hint" style="margin-top:8px">Last sold</div><ul class="sales">${list}</ul>` : ''}`;
 }
 
 // Finds a price for e.g. "psa10" anywhere in the PokemonPriceTracker response.
@@ -258,46 +285,111 @@ function findGradePrice(obj, gradeKey) {
   return found;
 }
 
+const PRICE_CACHE_KEY = 'lastSold.priceCache';
+let estimateSeq = 0;
+
+function gradeStats(ebay, card) {
+  const grader = (card.grader || 'PSA').toLowerCase();
+  const g = String(card.grade || '');
+  const keys = [`${grader}${g}`, `${grader}${g.replace('.', '')}`, `${grader}${g.replace('.', '_')}`, `${grader}_${g}`];
+  const byGrade = ebay?.salesByGrade || {};
+  for (const k of keys) {
+    const v = byGrade[k];
+    if (v && typeof v === 'object') {
+      const price = v.smartMarketPrice ?? v.medianPrice ?? v.averagePrice ?? v.avg;
+      if (typeof price === 'number') return { price, count: v.count ?? v.salesCount, min: v.minPrice, max: v.maxPrice };
+    }
+  }
+  return findGradePrice(ebay, keys[0]);
+}
+
+function gradeListings(ebay, card) {
+  const list = Array.isArray(ebay?.soldListings) ? ebay.soldListings : [];
+  const grader = (card.grader || 'PSA').toLowerCase();
+  return list
+    .filter((l) => typeof l.price === 'number')
+    .filter((l) => !l.gradingCompany || String(l.gradingCompany).toLowerCase().startsWith(grader))
+    .filter((l) => l.grade == null || String(l.grade) === String(card.grade))
+    .map((l) => ({ ...l, when: l.soldDate || l.dateSold || l.date || l.endDate || l.endTime || l.soldAt || '' }))
+    .sort((x, y) => String(y.when).localeCompare(String(x.when)))
+    .slice(0, 10);
+}
+
+async function fetchCards(key, search, card) {
+  const p = new URLSearchParams({ search, limit: '20', includeEbay: 'true', days: '90' });
+  if (card.language === 'Japanese') p.set('language', 'japanese');
+  const res = await fetch(`https://www.pokemonpricetracker.com/api/v2/cards?${p}`, {
+    headers: { Authorization: `Bearer ${key}` },
+  });
+  if (res.status === 401 || res.status === 403) throw new Error('the key was rejected. Check it in Settings');
+  if (res.status === 429) throw new Error('the free daily limit is used up. It resets tomorrow');
+  if (!res.ok) throw new Error(`the price service answered ${res.status}`);
+  const json = await res.json();
+  return Array.isArray(json) ? json : json.data || json.cards || [];
+}
+
 async function autoEstimate(card) {
+  const seq = ++estimateSeq;
   const key = localStorage.getItem(KEY_KEY);
   const box = $('apiEstimate');
-  box.hidden = !key;
-  if (!key) return; // Optional: paste flow below is the main path.
-  if (!card.name) {
-    box.textContent = 'Enter the card name above to get an estimate.';
+  box.hidden = false;
+  if (!key) {
+    box.innerHTML = `To see the price right after each scan, add your free PokemonPriceTracker key in
+      <a href="#" id="openSettings2">Settings</a>.`;
+    $('openSettings2').onclick = (e) => { e.preventDefault(); $('settingsBtn').click(); };
     return;
   }
-  box.textContent = 'Looking up recent eBay graded sales…';
+  if (!card.name) {
+    box.textContent = 'Waiting for the card name…';
+    return;
+  }
+  const num = (card.number || '').split('/')[0].replace(/^0+(?=\d)/, '');
+  const cacheId = [card.name, num, card.set, card.grader, card.grade, card.language].join('|').toLowerCase();
+  const cache = JSON.parse(localStorage.getItem(PRICE_CACHE_KEY) || '{}');
+  let match = cache[cacheId] && Date.now() - cache[cacheId].at < 6 * 3600 * 1000 ? cache[cacheId].card : null;
+  box.textContent = 'Getting recent eBay sales…';
   try {
-    const p = new URLSearchParams({ search: card.name, limit: '10', includeEbay: 'true', days: '90' });
-    if (card.language === 'Japanese') p.set('language', 'japanese');
-    const res = await fetch(`https://www.pokemonpricetracker.com/api/v2/cards?${p}`, {
-      headers: { Authorization: `Bearer ${key}` },
-    });
-    if (res.status === 401 || res.status === 403) throw new Error('the API key was rejected. Check it in Settings');
-    if (res.status === 429) throw new Error('the free daily limit is used up. It resets tomorrow');
-    if (!res.ok) throw new Error(`the price service answered ${res.status}`);
-    const json = await res.json();
-    const list = Array.isArray(json) ? json : json.data || json.cards || [];
-    const num = (card.number || '').split('/')[0].replace(/^0+/, '');
-    const match =
-      list.find((c) => String(c.cardNumber ?? c.number ?? '').split('/')[0].replace(/^0+/, '') === num) || list[0];
-    if (!match) throw new Error('no match');
-    const gradeKey = `${(card.grader || 'psa').toLowerCase()}${card.grade}`;
-    const hit = findGradePrice(match.ebay || match, gradeKey);
-    if (!hit) {
-      box.textContent = `No recent ${card.grader || 'PSA'} ${card.grade} sales found for ${match.name || card.name}.`;
-      return;
+    if (!match) {
+      let list = await fetchCards(key, [card.name, num].filter(Boolean).join(' '), card);
+      if (!list.length && num) list = await fetchCards(key, card.name, card);
+      const sameNum = (c) => String(c.cardNumber ?? c.number ?? '').split('/')[0].replace(/^0+(?=\d)/, '') === num;
+      const setWords = (card.set || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+      const setScore = (c) => setWords.filter((w) => String(c.setName ?? c.set?.name ?? c.set ?? '').toLowerCase().includes(w)).length;
+      const candidates = num ? list.filter(sameNum) : list;
+      match = (candidates.length ? candidates : list).slice().sort((x, y) => setScore(y) - setScore(x))[0];
+      if (!match) throw new Error(`no card called ${card.name} was found`);
+      cache[cacheId] = { at: Date.now(), card: match };
+      localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify(cache));
     }
+    if (seq !== estimateSeq) return; // a newer scan replaced this one
+    const label = `${card.grader || 'PSA'} ${card.grade}`;
+    const stats = gradeStats(match.ebay || match, card);
+    const sold = gradeListings(match.ebay, card);
     const fx = await loadRate();
     if (!fx) throw new Error('the exchange rate could not be loaded');
-    box.innerHTML = `<strong>${money(hit.price * fx.rate)}</strong>
-      ${card.grader || 'PSA'} ${card.grade} · ${match.name || card.name}${match.setName ? ` (${match.setName})` : ''}
-      ${hit.count ? `· ${hit.count} recent eBay sales` : ''} · via PokemonPriceTracker`;
+    if (!stats && !sold.length) {
+      box.textContent = `No ${label} sales in the last 90 days for ${match.name || card.name}. Check eBay sold listings above.`;
+      return;
+    }
+    const price = stats ? stats.price : sold.map((l) => l.price).sort((x, y) => x - y)[Math.floor(sold.length / 2)];
+    lastEstimate = { median: price * fx.rate };
+    const range = stats && stats.min != null && stats.max != null ? ` · range ${money(stats.min * fx.rate)} to ${money(stats.max * fx.rate)}` : '';
+    const rows = sold.map((l) => {
+      const d = l.when ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(l.when) ? `${l.when}T12:00` : l.when) : null;
+      const when = d && !isNaN(d) ? d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+      const link = l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${money(l.price * fx.rate)}</a>` : money(l.price * fx.rate);
+      return `<li><span>${esc(when)}${l.bestOfferAccepted ? ' · best offer' : ''}</span><b>${link}</b></li>`;
+    }).join('');
+    box.innerHTML = `<strong>${money(price * fx.rate)}</strong>
+      ${label} · ${esc(match.name || card.name)}${match.setName ? ` (${esc(match.setName)})` : ''}
+      ${stats?.count ? `· ${stats.count} sale${stats.count === 1 ? '' : 's'} in 90 days` : ''}${range}
+      <div class="hint">eBay sales via PokemonPriceTracker · US$ converted at ${fx.rate.toFixed(4)}</div>
+      ${rows ? `<div class="hint" style="margin-top:8px">Last sold</div><ul class="sales">${rows}</ul>` : ''}`;
   } catch (err) {
+    if (seq !== estimateSeq) return;
     console.warn(err);
     const why = err instanceof TypeError ? 'the price service could not be reached from this browser' : err.message;
-    box.textContent = `Automatic estimate unavailable: ${why}. Use the eBay button or paste prices below.`;
+    box.textContent = `Automatic price unavailable: ${why}. Use the eBay button, or paste the eBay page below.`;
   }
 }
 
@@ -351,7 +443,7 @@ function renderHistory() {
 }
 
 function saveCurrent() {
-  const e = $('prices').value.trim() ? lastEstimate : null;
+  const e = lastEstimate;
   const h = loadHistory();
   h.unshift({ at: Date.now(), card: readCard(), query: queryEdited ? $('f-query').value : '', thumb: current.thumb, raw: current.raw, estimate: e?.median });
   saveHistory(h);

@@ -105,3 +105,26 @@ test('cardFromPsaCert builds the PSA label title', async () => {
   assert.equal(labelTitle(c), '2026 POKEMON ASC EN-ASCENDED HEROES #226 PSYDUCK ILLUSTRATION RARE · PSA 10');
   assert.equal(buildQuery(c), 'Pokemon PSYDUCK 226 PSA 10');
 });
+
+test('parseSoldListings takes one price per sold listing and skips other grades', async () => {
+  const { parseSoldListings } = await import('../src/parse.js');
+  const page = `Filter Under C $50.00 C $50.00 to C $150.00
+Shop on eBay Brand New C $20.00
+Sold Dec 3, 2026
+2026 Pokemon Ascended Heroes Psyduck #226 PSA 10 GEM MINT
+C $185.00
+or Best Offer
++C $6.00 shipping
+Sold Dec 2, 2026
+Psyduck 226 Illustration Rare PSA 9
+C $90.00
+Sold Nov 30, 2026
+PSA 10 Psyduck 226/217 Ascended Heroes
+US $120.00
+approximately C $166.80
+Results matching fewer words
+Sold Nov 1, 2026 Psyduck PSA 10 C $999.00`;
+  const r = parseSoldListings(page, { grader: 'PSA', grade: '10' });
+  assert.equal(r.skipped, 1);
+  assert.deepEqual(r.listings.map((l) => [l.date, l.currency, l.amount]), [['Dec 3, 2026', 'CAD', 185], ['Nov 30, 2026', 'CAD', 166.8]]);
+});

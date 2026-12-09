@@ -10,10 +10,10 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="stylesheet" href="src/style.css?v=7" />
+  <link rel="stylesheet" href="src/style.css?v=9" />
   <!-- Free on-device text recognition (no API key, nothing leaves the phone). -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
-  <script type="module" src="src/app.js?v=7"></script>
+  <script type="module" src="src/app.js?v=9"></script>
 </head>
 <body>
   <header>
@@ -26,7 +26,7 @@
       <h2>Settings</h2>
       <p class="hint"><b>PSA cert lookup (recommended, free).</b> Gets the exact card name from PSA using the cert number. Sign in at <a href="https://www.psacard.com/publicapi" target="_blank" rel="noopener">psacard.com/publicapi</a>, copy your access token, and paste it here.</p>
       <label>PSA access token<input id="psaToken" autocomplete="off" /></label>
-      <p class="hint" style="margin-top:14px">Optional. A free <a href="https://www.pokemonpricetracker.com/" target="_blank" rel="noopener">PokemonPriceTracker</a> key adds an automatic estimate based on recent eBay graded sales (free plan: about 50 lookups a day). The key is saved only on this device.</p>
+      <p class="hint" style="margin-top:14px"><b>Automatic price (free).</b> Shows the price and last sold eBay sales right after each scan. Sign up free at <a href="https://www.pokemonpricetracker.com/api" target="_blank" rel="noopener">pokemonpricetracker.com/api</a> (no card needed), copy your API key, and paste it here. The free plan covers about 50 scans a day. Keys stay on this device.</p>
       <label>PokemonPriceTracker API key<input id="pptKey" autocomplete="off" /></label>
       <div class="actions">
         <button type="button" class="btn primary" id="settingsSave">Save</button>
@@ -57,6 +57,8 @@
       <details id="estimateBox" open>
         <summary>Price estimate</summary>
         <div id="apiEstimate" class="estimate" hidden></div>
+        <details id="pasteBox">
+          <summary>Or paste the eBay sold page</summary>
         <ol class="hint steps">
           <li>Tap <b>See eBay sold listings</b>.</li>
           <li>On eBay, select all and copy the page (or just the prices).</li>
@@ -65,6 +67,7 @@
         <button type="button" id="pasteBtn" class="btn" style="width:100%">Paste eBay page</button>
         <textarea id="prices" rows="3" placeholder="…or paste or type prices here, e.g. $120 $115.50 $132"></textarea>
         <div id="manualEstimate" class="estimate" hidden></div>
+        </details>
       </details>
 
       <div class="actions">
