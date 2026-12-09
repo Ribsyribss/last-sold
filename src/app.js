@@ -1,4 +1,4 @@
-import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices } from './parse.js';
+import { parseLabel, buildQuery, ebaySoldUrl, certUrl, estimate, extractPrices, labelTitle } from './parse.js';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ['name', 'number', 'set', 'year', 'grader', 'grade', 'variant', 'cert', 'language'];
@@ -116,15 +116,9 @@ function showCard(card, query) {
   autoEstimate(card);
 }
 
-export function scannedLine(card) {
-  const name = [card.name || 'Unknown card', card.number && `#${card.number.split('/')[0]}`].filter(Boolean).join(' ');
-  const slab = [card.grader, card.grade].filter(Boolean).join(' ');
-  return [name, slab].filter(Boolean).join(' ');
-}
-
 function refreshLinks() {
   const card = readCard();
-  $('scannedText').textContent = scannedLine(card);
+  $('scannedText').textContent = card.name ? labelTitle(card) : 'Unknown card. Tap "Wrong card? Fix it" below.';
   if (!queryEdited) $('f-query').value = buildQuery(card);
   $('ebayBtn').href = ebaySoldUrl($('f-query').value);
   const cu = certUrl(card.grader, card.cert);

@@ -155,6 +155,22 @@ export function parseLabel(rawText) {
   };
 }
 
+// Full card title the way PSA prints it, e.g.
+// "2026 POKEMON ASC EN-ASCENDED HEROES #226 PSYDUCK ILLUSTRATION RARE", then the slab grade.
+export function labelTitle(card) {
+  const title = [
+    card.year,
+    'POKEMON',
+    card.language === 'Japanese' ? 'JAPANESE' : '',
+    card.set,
+    card.number && `#${card.number}`,
+    card.name,
+    card.variant,
+  ].filter(Boolean).join(' ').replace(/\s+/g, ' ').toUpperCase();
+  const slab = [card.grader, card.grade].filter(Boolean).join(' ');
+  return slab ? `${title} · ${slab}` : title;
+}
+
 // Search text used for eBay. Kept short on purpose: very long
 // queries return nothing on eBay because seller titles vary.
 export function buildQuery(card) {
